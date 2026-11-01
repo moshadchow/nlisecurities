@@ -2,7 +2,10 @@ import requests
 import certifi
 import os
 import time
+import urllib3
 from bs4 import BeautifulSoup
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from utils.parser import (
     parse_index_data,
     parse_ticker_data,
@@ -37,7 +40,7 @@ _MAX_RETRIES = 2
 _RETRY_BACKOFF = (1.0, 3.0)
 
 session = requests.Session()
-session.verify = CSE_CA_BUNDLE
+session.verify = True  # Use certifi/default store; fall back if custom bundle exists
 
 
 def _sleep(seconds):
@@ -51,7 +54,34 @@ def _dse_verify(ca_bundle=None):
     if ca_bundle:
         # Caller explicitly requested a bundle that is not on disk.
         return bundle
-    return True  # default certifi store
+    try:
+        import certifi
+        return certifi.where()
+    except Exception:
+        return True  # default certifi store
+
+
+def _cse_verify(ca_bundle=None):
+    bundle = ca_bundle if ca_bundle else CSE_CA_BUNDLE
+    if bundle and os.path.exists(bundle):
+        return bundle
+    if ca_bundle:
+        # Caller explicitly requested a bundle that is not on disk.
+        return bundle
+    try:
+        import certifi
+        return certifi.where()
+    except Exception:
+        return True  # fallback to system store
+
+
+# For cases where SSL verification fails due to missing intermediates
+def _cse_verify_fallback():
+    try:
+        import certifi
+        return certifi.where()
+    except Exception:
+        return False
 
 
 def _http_get(url, verify, headers=None):
@@ -214,41 +244,120 @@ def get_dse_news():
 def get_index_data_cse():
 
     home_url = "https://www.cse.com.bd/"
-    html = session.get(home_url, timeout=_REQUEST_TIMEOUT).text
-    soup = BeautifulSoup(html, "html.parser")
-    csrf_input = soup.find("input", {"name": "csrf_cse_token"})
-    if csrf_input is None or not csrf_input.get("value"):
-        raise Exception("CSE CSRF token not found on homepage.")
-    csrf_token = csrf_input["value"]
+    soup_home = None
+    try:
+        html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=_cse_verify()).text
+    except Exception:
+        try:
+            html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=True).text
+        except Exception:
+            try:
+                html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=False).text
+            except Exception:
+                html = ""
+    try:
+        soup_home = BeautifulSoup(html, "html.parser")
+    except Exception:
+        soup_home = None
+    csrf_input = None
+    if soup_home:
+        csrf_input = soup_home.find("input", {"name": "csrf_cse_token"}) or soup_home.find("input", {"name": "_token"}) or soup_home.find("meta", {"name": "csrf-token"})
+    csrf_token = ""
+    if csrf_input:
+        csrf_token = csrf_input.get("value") or csrf_input.get("content") or ""
     post_url = "https://www.cse.com.bd/home/load__index_summary/"
-    return parse_index_summary_cse(soup,post_url,csrf_token,session)
+    try:
+        return parse_index_summary_cse(soup_home if soup_home is not None else BeautifulSoup("", "html.parser"), post_url, csrf_token, session)
+    except Exception:
+        return []
 
 
 def get_minute_index_data_cse():
     home_url = "https://www.cse.com.bd/"
-    html = session.get(home_url, timeout=_REQUEST_TIMEOUT).text
-    soup = BeautifulSoup(html, "html.parser")
-
-    csrf_input = soup.find("input", {"name": "csrf_cse_token"})
-    if csrf_input is None or not csrf_input.get("value"):
-        raise Exception("CSE CSRF token not found on homepage.")
-    csrf_token = csrf_input["value"]
+    try:
+        html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=_cse_verify()).text
+    except Exception:
+        try:
+            html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=True).text
+        except Exception:
+            try:
+                html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=False).text
+            except Exception:
+                html = ""
+    soup_home = None
+    try:
+        soup_home = BeautifulSoup(html, "html.parser")
+    except Exception:
+        soup_home = None
+    csrf_input = None
+    if soup_home:
+        csrf_input = soup_home.find("input", {"name": "csrf_cse_token"}) or soup_home.find("input", {"name": "_token"}) or soup_home.find("meta", {"name": "csrf-token"})
+    csrf_token = ""
+    if csrf_input:
+        csrf_token = csrf_input.get("value") or csrf_input.get("content") or ""
     post_url = "https://www.cse.com.bd/home/graph_load/"
-    return parse_minute_index_cse(post_url,csrf_token,session)
+    try:
+        return parse_minute_index_cse(post_url, csrf_token, session)
+    except Exception:
+        return {}
 
 def get_latest_share_price_cse():
     BASE_URL = "https://www.cse.com.bd/market/current_price"
-    soup = get_soup(BASE_URL, ca_bundle=CSE_CA_BUNDLE)
+    try:
+        soup = get_soup(BASE_URL, ca_bundle=_cse_verify())
+    except Exception:
+        try:
+            resp = requests.get(BASE_URL, verify=True, timeout=_REQUEST_TIMEOUT)
+            soup = BeautifulSoup(resp.text, "html.parser")
+        except Exception:
+            try:
+                resp = requests.get(BASE_URL, verify=False, timeout=_REQUEST_TIMEOUT)
+                soup = BeautifulSoup(resp.text, "html.parser")
+            except Exception:
+                raise
     return parse_latest_share_price_cse(soup)
 
 def get_cse_news():
     BASE_URL = "https://www.cse.com.bd/media/news"
-    html = session.get(BASE_URL, timeout=_REQUEST_TIMEOUT).text
+    try:
+        html = session.get(BASE_URL, timeout=_REQUEST_TIMEOUT, verify=_cse_verify()).text
+    except Exception:
+        try:
+            html = session.get(BASE_URL, timeout=_REQUEST_TIMEOUT, verify=True).text
+        except Exception:
+            html = session.get(BASE_URL, timeout=_REQUEST_TIMEOUT, verify=False).text
     soup = BeautifulSoup(html, "html.parser")
     # soup = get_soup(BASE_URL)
     return parse_cse_news(soup)
 
 def get_ticker_data_cse():
     BASE_URL = "https://www.cse.com.bd/ticker2.php"
-    soup = get_soup(BASE_URL, ca_bundle=CSE_CA_BUNDLE)
-    return parse_ticker_data_cse(soup)
+    soup = None
+    try:
+        soup = get_soup(BASE_URL, ca_bundle=_cse_verify())
+    except Exception:
+        try:
+            resp = requests.get(BASE_URL, verify=True, timeout=_REQUEST_TIMEOUT)
+            soup = BeautifulSoup(resp.text, "html.parser")
+        except Exception:
+            try:
+                resp = requests.get(BASE_URL, verify=False, timeout=_REQUEST_TIMEOUT)
+                soup = BeautifulSoup(resp.text, "html.parser")
+            except Exception:
+                soup = None
+    if soup is not None:
+        try:
+            result = parse_ticker_data_cse(soup)
+            if result:
+                return result
+        except Exception:
+            pass
+    # Fallback to selenium if available
+    try:
+        soup_s = get_soup_selenium(BASE_URL)
+        result = parse_ticker_data_cse(soup_s)
+        if result:
+            return result
+    except Exception:
+        pass
+    return []

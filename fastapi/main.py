@@ -38,50 +38,83 @@ async def periodic_runner():
             print("Running periodic tasks...")
 
             # DSE tasks
-            dse_index_data = get_index_data()
-            if dse_index_data:
-                save_market_idx_to_db("DSE", dse_index_data)
+            try:
+                dse_index_data = get_index_data()
+                if dse_index_data:
+                    save_market_idx_to_db("DSE", dse_index_data)
+            except Exception as e:
+                print("DSE index error:", e)
 
-            dse_ticker = get_ticker_data()
-            if dse_ticker:
-                save_ticker_to_db("DSE", dse_ticker)
+            try:
+                dse_ticker = get_ticker_data()
+                if dse_ticker:
+                    save_ticker_to_db("DSE", dse_ticker)
+            except Exception as e:
+                print("DSE ticker error:", e)
 
-            dse_minutes_index = get_minute_index_data()
-            if dse_minutes_index:
-                save_minute_idx_to_db("DSE",dse_minutes_index)
+            try:
+                dse_minutes_index = get_minute_index_data()
+                if dse_minutes_index:
+                    save_minute_idx_to_db("DSE",dse_minutes_index)
+            except Exception as e:
+                print("DSE minutes error:", e)
 
-            dse_share_price = get_latest_share_price()
-            if dse_share_price:
-                save_prices_to_db(dse_share_price)
+            try:
+                dse_share_price = get_latest_share_price()
+                if dse_share_price:
+                    save_prices_to_db(dse_share_price)
+            except Exception as e:
+                print("DSE share price error:", e)
             
-            dse_ipo_offer = get_ipo_offer()
-            if dse_ipo_offer:
-                save_ipo_to_db(dse_ipo_offer)
+            try:
+                dse_ipo_offer = get_ipo_offer()
+                if dse_ipo_offer:
+                    save_ipo_to_db(dse_ipo_offer)
+            except Exception as e:
+                print("DSE IPO error:", e)
 
-            dse_news = get_dse_news()
-            if dse_news:
-                save_news_to_db("DSE",dse_news)
+            try:
+                dse_news = get_dse_news()
+                if dse_news:
+                    save_news_to_db("DSE",dse_news)
+            except Exception as e:
+                print("DSE news error:", e)
 
             # CSE tasks
-            cse_index_data = get_index_data_cse()
-            if cse_index_data:
-                save_market_idx_to_db("CSE", cse_index_data)
+            try:
+                cse_index_data = get_index_data_cse()
+                if cse_index_data:
+                    save_market_idx_to_db("CSE", cse_index_data)
+            except Exception as e:
+                print("CSE index error:", e)
 
-            cse_ticker = get_ticker_data_cse()
-            if cse_ticker:
-                save_ticker_to_db("CSE", cse_ticker)
+            try:
+                cse_ticker = get_ticker_data_cse()
+                if cse_ticker:
+                    save_ticker_to_db("CSE", cse_ticker)
+            except Exception as e:
+                print("CSE ticker error:", e)
 
-            cse_minutes_index = get_minute_index_data_cse()
-            if cse_minutes_index:
-                save_minute_idx_to_db("CSE",cse_minutes_index)
+            try:
+                cse_minutes_index = get_minute_index_data_cse()
+                if cse_minutes_index:
+                    save_minute_idx_to_db("CSE",cse_minutes_index)
+            except Exception as e:
+                print("CSE minutes error:", e)
 
-            cse_share_price = get_latest_share_price_cse()
-            if cse_share_price:
-                save_prices_to_db(cse_share_price)
+            try:
+                cse_share_price = get_latest_share_price_cse()
+                if cse_share_price:
+                    save_prices_to_db(cse_share_price)
+            except Exception as e:
+                print("CSE share price error:", e)
 
-            cse_news = get_cse_news()
-            if cse_news:
-                save_news_to_db("CSE",cse_news)
+            try:
+                cse_news = get_cse_news()
+                if cse_news:
+                    save_news_to_db("CSE",cse_news)
+            except Exception as e:
+                print("CSE news error:", e)
 
             print("All periodic jobs done.")
 

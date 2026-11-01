@@ -477,28 +477,59 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
     trade = {}
     issue = {}
     all_data = []
-    count = 1 
-    for div in  soup.find_all("div",class_="tradesummary-right"):
-        if count ==1:
-            value = div.find("div",class_="value1").get_text().replace(',','')
-            trade['total_value'] = round(float(value)/1000000,3)
-        if count ==2:
-            trade['total_trade'] = div.find("div",class_="value1").get_text()
-        count = count + 1
-    count = 1
-    all_data.append(trade)
-    arr = []
-    for div in  soup.find_all("div",class_="tradesummary-left"):
-        if count == 2:
-            trade['total_volume'] = div.find("div",class_="value1").get_text().replace(',','')
-        if count == 1:
-            indicators = div.find("div",class_="value1").get_text()
-            arr =  indicators.split()
-            issue["issues_advanced"] = arr[1]
-            issue["issues_declined"] = arr[3]
-            issue["issues_unchanged"] = arr[5]
-        count = count + 1
-    all_data.append(issue)
+    try:
+        count = 1
+        for div in soup.find_all("div", class_="tradesummary-right"):
+            try:
+                if count == 1:
+                    val_div = div.find("div", class_="value1")
+                    if val_div:
+                        value = val_div.get_text().replace(',', '')
+                        try:
+                            trade['total_value'] = round(float(value)/1000000, 3)
+                        except Exception:
+                            pass
+                if count == 2:
+                    val_div = div.find("div", class_="value1")
+                    if val_div:
+                        trade['total_trade'] = val_div.get_text().replace(',', '')
+                count = count + 1
+            except Exception:
+                count = count + 1
+                continue
+        count = 1
+        all_data.append(trade)
+        arr = []
+        for div in soup.find_all("div", class_="tradesummary-left"):
+            try:
+                if count == 2:
+                    val_div = div.find("div", class_="value1")
+                    if val_div:
+                        trade['total_volume'] = val_div.get_text().replace(',', '')
+                if count == 1:
+                    val_div = div.find("div", class_="value1")
+                    if val_div:
+                        indicators = val_div.get_text()
+                        arr = indicators.split()
+                        try:
+                            if len(arr) >= 6:
+                                issue["issues_advanced"] = arr[1]
+                                issue["issues_declined"] = arr[3]
+                                issue["issues_unchanged"] = arr[5]
+                        except Exception:
+                            pass
+                count = count + 1
+            except Exception:
+                count = count + 1
+                continue
+        all_data.append(issue)
+    except Exception:
+        # If parsing fails, still try to proceed
+        if len(all_data) == 0:
+            all_data = [{}, {}]
+        elif len(all_data) == 1:
+            all_data.append({})
+    
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
         "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -508,43 +539,25 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
         "Origin": "https://www.cse.com.bd",
         "Referer": "https://www.cse.com.bd/",
     }
-    # CSE50
-    data = {"selected_index": "CSE50", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-    data['index'] = 'CSE50' 
-    all_data.append(data)
-    # CSE30
-    data = {"selected_index": "CSE30", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-    data['index'] = 'CSE30' 
-    all_data.append(data)
-    # CSCX
-    data = {"selected_index": "CSCX", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-    data['index'] = 'CSCX' 
-    all_data.append(data)
-    # CASPI
-    data = {"selected_index": "CASPI", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-    data['index'] = 'CASPI' 
-    all_data.append(data)
-    # CSI
-    data = {"selected_index": "CSI", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-    data['index'] = 'CSI' 
-    all_data.append(data)
+    for idx_name in ["CSE50", "CSE30", "CSCX", "CASPI", "CSI"]:
+        try:
+            data = {"selected_index": idx_name, "csrf_cse_token": csrf_token}
+            resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
+            try:
+                data_json = resp.json()
+            except Exception:
+                continue
+            if isinstance(data_json, dict):
+                data_json['index'] = idx_name
+                all_data.append(data_json)
+        except Exception:
+            continue
 
     return all_data
 
 
 def parse_minute_index_cse(post_url,csrf_token,session):
 
-    idx_data = []
     idx_title = {}
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -555,45 +568,27 @@ def parse_minute_index_cse(post_url,csrf_token,session):
         "Origin": "https://www.cse.com.bd",
         "Referer": "https://www.cse.com.bd/",
     }
-    # CSE50
-    data = {"selected_index": "CSE50", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-
-    idx_data = [{'time':item['idx_time'],'index':item['idx_capital_value']} for item in data]
-    idx_title['CSE50'] = idx_data
-
-    # CSE30
-    data = {"selected_index": "CSE30", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-
-    idx_data = [{'time':item['idx_time'],'index':item['idx_capital_value']} for item in data]
-    idx_title['CSE30'] = idx_data
-
-    # CSCX
-    data = {"selected_index": "CSCX", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-
-    idx_data = [{'time':item['idx_time'],'index':item['idx_capital_value']} for item in data]
-    idx_title['CSCX'] = idx_data
-
-    # CASPI
-    data = {"selected_index": "CASPI", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-
-    idx_data = [{'time':item['idx_time'],'index':item['idx_capital_value']} for item in data]
-    idx_title['CASPI'] = idx_data
-
-    # CSI
-    data = {"selected_index": "CSI", "csrf_cse_token": csrf_token}
-    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
-    data =  resp.json()
-
-    idx_data = [{'time':item['idx_time'],'index':item['idx_capital_value']} for item in data]
-    idx_title['CSI'] = idx_data
+    for idx_name in ["CSE50", "CSE30", "CSCX", "CASPI", "CSI"]:
+        try:
+            data = {"selected_index": idx_name, "csrf_cse_token": csrf_token}
+            resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
+            try:
+                data_json = resp.json()
+            except Exception:
+                continue
+            if isinstance(data_json, list):
+                idx_data = []
+                for item in data_json:
+                    if not isinstance(item, dict):
+                        continue
+                    time_val = item.get('idx_time') or item.get('time') or item.get('idxTime')
+                    idx_val = item.get('idx_capital_value') or item.get('index') or item.get('idxValue') or item.get('value')
+                    if time_val is not None and idx_val is not None:
+                        idx_data.append({'time': str(time_val), 'index': str(idx_val)})
+                if idx_data:
+                    idx_title[idx_name] = idx_data
+        except Exception:
+            continue
 
     return idx_title
 
@@ -662,35 +657,45 @@ def parse_cse_news(soup):
 
 def parse_ticker_data_cse(soup):
     stocks = []
-    for td in soup.find_all("td", class_="priceticker"):
-        # Symbol
-        symbol_tag = td.find("a", class_="ticker-link")
-        symbol = symbol_tag.text.strip() if symbol_tag else None
+    try:
+        for td in soup.find_all("td", class_="priceticker"):
+            try:
+                # Symbol
+                symbol_tag = td.find("a", class_="ticker-link") or td.find("a")
+                symbol = symbol_tag.text.strip() if symbol_tag and symbol_tag.text else None
 
-        # Price
-        price_tag = td.find("td", class_="trdPrice")
-        price = price_tag.text.strip() if price_tag else None
+                # Price
+                price_tag = td.find("td", class_="trdPrice") or td.find(class_="trdPrice")
+                price = price_tag.text.strip() if price_tag and price_tag.text else None
 
-        # Change and percent
-        all_fonts = td.find_all("font")
-        change = all_fonts[2].text.strip() if len(all_fonts) > 2 else None
-        percent = all_fonts[3].text.strip() if len(all_fonts) > 3 else None
+                # Change and percent
+                all_fonts = td.find_all("font")
+                change = all_fonts[2].text.strip() if len(all_fonts) > 2 else None
+                percent = all_fonts[3].text.strip() if len(all_fonts) > 3 else None
 
-        # Arrow direction — look for next <img> after this td
-        arrow_tag = td.find_next_sibling("td").find("img") if td.find_next_sibling("td") else None
-        arrow_raw = arrow_tag["alt"] if arrow_tag and "alt" in arrow_tag.attrs else None
-        # Normalize arrow values
-        arrow_map = {
-            "UP": "tkup",
-            "DOWN": "tkdown",
-            "NO.CHNG": "tkupdown"
-        }
-        arrow = arrow_map.get(arrow_raw, "tkupdown")
-        stocks.append({
-            "inst": symbol,
-            "price": price,
-            "change": change,
-            "percent": percent.replace('%','') if percent is not None else percent,
-            "arrow": arrow,
-        })
+                # Arrow direction
+                arrow_tag = None
+                next_td = td.find_next_sibling("td")
+                if next_td:
+                    arrow_tag = next_td.find("img")
+                arrow_raw = arrow_tag["alt"] if arrow_tag and arrow_tag.has_attr("alt") else None
+                arrow_map = {
+                    "UP": "tkup",
+                    "DOWN": "tkdown",
+                    "NO.CHNG": "tkupdown",
+                    "UNCHANGED": "tkupdown"
+                }
+                arrow = arrow_map.get(str(arrow_raw).upper(), "tkupdown") if arrow_raw else "tkupdown"
+                if symbol:
+                    stocks.append({
+                        "inst": symbol,
+                        "price": price,
+                        "change": change,
+                        "percent": percent.replace('%', '') if percent is not None else percent,
+                        "arrow": arrow,
+                    })
+            except Exception:
+                continue
+    except Exception:
+        pass
     return stocks
