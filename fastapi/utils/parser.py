@@ -473,10 +473,11 @@ def parse_dse_news(payload):
     return data
 
 #========================CSE========================================#
-def parse_index_summary_cse(soup,post_url,csrf_token,session):
+def parse_index_summary_cse(soup, post_url, csrf_token, session):
     trade = {}
     issue = {}
     all_data = []
+    summary_parsed = False
     try:
         count = 1
         for div in soup.find_all("div", class_="tradesummary-right"):
@@ -486,7 +487,7 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
                     if val_div:
                         value = val_div.get_text().replace(',', '')
                         try:
-                            trade['total_value'] = round(float(value)/1000000, 3)
+                            trade['total_value'] = round(float(value) / 1000000, 3)
                         except Exception:
                             pass
                 if count == 2:
@@ -498,7 +499,9 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
                 count = count + 1
                 continue
         count = 1
-        all_data.append(trade)
+        if trade:
+            all_data.append(trade)
+            summary_parsed = True
         arr = []
         for div in soup.find_all("div", class_="tradesummary-left"):
             try:
@@ -506,6 +509,11 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
                     val_div = div.find("div", class_="value1")
                     if val_div:
                         trade['total_volume'] = val_div.get_text().replace(',', '')
+                        if not summary_parsed and trade:
+                            # ensure trade is in list
+                            if trade not in all_data:
+                                all_data.append(trade)
+                            summary_parsed = True
                 if count == 1:
                     val_div = div.find("div", class_="value1")
                     if val_div:
@@ -522,16 +530,15 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
             except Exception:
                 count = count + 1
                 continue
-        all_data.append(issue)
+        if issue:
+            all_data.append(issue)
+            summary_parsed = True
     except Exception:
-        # If parsing fails, still try to proceed
-        if len(all_data) == 0:
-            all_data = [{}, {}]
-        elif len(all_data) == 1:
-            all_data.append({})
-    
+        # Do not fabricate empty dicts on failure
+        pass
+
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept": "application/json, text/javascript, */*; q=0.01",
         "Accept-Language": "en-US,en;q=0.9",
         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -539,19 +546,118 @@ def parse_index_summary_cse(soup,post_url,csrf_token,session):
         "Origin": "https://www.cse.com.bd",
         "Referer": "https://www.cse.com.bd/",
     }
+    index_success_count = 0
     for idx_name in ["CSE50", "CSE30", "CSCX", "CASPI", "CSI"]:
         try:
-            data = {"selected_index": idx_name, "csrf_cse_token": csrf_token}
-            resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
+            data = {"selected_index": idx_name}
+            if csrf_token:
+                data["csrf_cse_token"] = csrf_token
+            data_alt = dict(data)
+            if csrf_token and "csrf_token" not in data_alt:
+                data_alt["csrf_token"] = csrf_token
+            data_alt2 = dict(data)
+            if csrf_token and "_token" not in data_alt2:
+                data_alt2["_token"] = csrf_token
+            resp = None
+            last_err = None
+            used_payload = data
+            for payload in (data, data_alt, data_alt2):
+                try:
+                    resp = session.post(post_url, headers=headers, data=payload, timeout=_CSE_POST_TIMEOUT)
+                    used_payload = payload
+                    break
+                except Exception as e:
+                    last_err = e
+                    try:
+                        resp = session.post(post_url, headers=headers, data=payload, timeout=_CSE_POST_TIMEOUT, verify=True)
+                        used_payload = payload
+                        break
+                    except Exception as e2:
+                        last_err = e2
+                        try:
+                            resp = session.post(post_url, headers=headers, data=payload, timeout=_CSE_POST_TIMEOUT, verify=False)
+                            used_payload = payload
+                            break
+                        except Exception as e3:
+                            last_err = e3
+                            continue
+            if resp is None:
+                print(f"[parse_index_summary_cse] POST failed for {idx_name}: {last_err}")
+                continue
+            # Try JSON body if still HTML
+            # Try JSON body if still HTML
             try:
-                data_json = resp.json()
+                ct_cur = resp.headers.get('Content-Type','').lower()
+                txt_cur = resp.text
+                if ct_cur.find('json') == -1 and (txt_cur.strip().startswith('<!DOCTYPE') or txt_cur.strip().startswith('<html')):
+                    try:
+                        json_headers = dict(headers)
+                        json_headers['Content-Type'] = 'application/json'
+                        resp2 = session.post(post_url, headers=json_headers, json=used_payload, timeout=_CSE_POST_TIMEOUT)
+                        c2 = resp2.headers.get('Content-Type','').lower()
+                        t2 = resp2.text
+                        if c2.find('json') >= 0 or t2.strip().startswith('{') or t2.strip().startswith('['):
+                            resp = resp2
+                    except Exception:
+                        pass
             except Exception:
+                pass
+            try:
+                content_type = resp.headers.get("Content-Type", "")
+                text = resp.text
+                data_json = None
+                if content_type and "json" in content_type.lower():
+                    try:
+                        data_json = resp.json()
+                    except Exception:
+                        data_json = None
+                if data_json is None:
+                    try:
+                        data_json = resp.json()
+                    except Exception:
+                        data_json = None
+                if data_json is None:
+                    try:
+                        import json as _json, re
+                        for pattern in [r'\{[^{}]*"value"[^{}]*"change"[^{}]*"percentage_change"[^{}]*\}', r'\{[^\}]*"value"[^\}]*"change"[^\}]*\}', r'\{[^\}]+\}']:
+                            m = re.search(pattern, text)
+                            if m:
+                                try:
+                                    data_json = _json.loads(m.group(0))
+                                    break
+                                except Exception:
+                                    continue
+                    except Exception:
+                        pass
+                if data_json is None:
+                    print(f"[parse_index_summary_cse] Non-JSON response for {idx_name}: {content_type}")
+                    continue
+            except Exception as e:
+                print(f"[parse_index_summary_cse] Failed to parse JSON for {idx_name}: {e}")
                 continue
             if isinstance(data_json, dict):
+                data_json = dict(data_json)
                 data_json['index'] = idx_name
                 all_data.append(data_json)
-        except Exception:
+                index_success_count += 1
+            elif isinstance(data_json, list) and data_json:
+                first = data_json[0] if isinstance(data_json[0], dict) else None
+                if first:
+                    first = dict(first)
+                    first['index'] = idx_name
+                    all_data.append(first)
+                    index_success_count += 1
+                else:
+                    continue
+            else:
+                continue
+        except Exception as e:
+            print(f"[parse_index_summary_cse] POST failed for {idx_name}: {e}")
             continue
+
+    if index_success_count == 0:
+        print("[parse_index_summary_cse] No index data retrieved from POSTs")
+        return []
 
     return all_data
 
@@ -657,45 +763,103 @@ def parse_cse_news(soup):
 
 def parse_ticker_data_cse(soup):
     stocks = []
+    if soup is None:
+        return stocks
     try:
-        for td in soup.find_all("td", class_="priceticker"):
+        # Try primary selector
+        items = soup.find_all("td", class_="priceticker")
+        if not items:
+            items = soup.find_all("td", class_=lambda x: x and isinstance(x, str) and "price" in x.lower())
+            if not items and hasattr(x := None, '__iter__'):  # dummy
+                pass
+        # Try to find any td with price patterns
+        if not items:
+            for td in soup.find_all("td"):
+                txt = td.get_text()
+                if re.search(r'\d+\.\d{2}', txt) and any(c.isupper() for c in txt):
+                    # likely a ticker row
+                    items.append(td)
+        if not items:
+            ticker_div = soup.find(class_="ticker_value") or soup.find(id="ticker_value")
+            if ticker_div:
+                items = ticker_div.find_all("td", class_="priceticker")
+                if not items:
+                    for td in ticker_div.find_all("td"):
+                        txt = td.get_text()
+                        if re.search(r'\d+\.\d{2}', txt):
+                            items.append(td)
+        for td in items:
             try:
-                # Symbol
                 symbol_tag = td.find("a", class_="ticker-link") or td.find("a")
-                symbol = symbol_tag.text.strip() if symbol_tag and symbol_tag.text else None
-
-                # Price
-                price_tag = td.find("td", class_="trdPrice") or td.find(class_="trdPrice")
-                price = price_tag.text.strip() if price_tag and price_tag.text else None
-
-                # Change and percent
+                if symbol_tag and symbol_tag.text:
+                    symbol = symbol_tag.text.strip()
+                else:
+                    symbol = None
+                    for t in td.find_all(text=True):
+                        t2 = str(t).strip()
+                        if t2 and t2.isupper() and len(t2) >= 2 and len(t2) <= 20 and re.match(r'^[A-Z0-9.]+$', t2):
+                            symbol = t2
+                            break
+                if not symbol or len(symbol) > 20:
+                    continue
+                price_tag = td.find(class_="trdPrice")
+                price = None
+                if price_tag and price_tag.text:
+                    price = price_tag.text.strip().replace(',', '')
+                else:
+                    for t in td.find_all(text=True):
+                        t2 = str(t).strip().replace(',', '')
+                        if re.match(r'^\d+\.\d{1,2}$', t2):
+                            price = t2
+                            break
                 all_fonts = td.find_all("font")
-                change = all_fonts[2].text.strip() if len(all_fonts) > 2 else None
-                percent = all_fonts[3].text.strip() if len(all_fonts) > 3 else None
-
-                # Arrow direction
+                change = None
+                percent = None
+                if len(all_fonts) >= 4:
+                    change = all_fonts[2].text.strip().replace(',', '')
+                    percent = all_fonts[3].text.strip().replace(',', '')
+                elif len(all_fonts) >= 2:
+                    texts = [f.text.strip() for f in all_fonts]
+                    for tx in texts:
+                        if '%' in tx:
+                            percent = tx.replace('%','').strip()
+                        elif re.match(r'^-?\d+(\.\d+)?$', tx.replace(',', '')):
+                            if change is None:
+                                change = tx
                 arrow_tag = None
                 next_td = td.find_next_sibling("td")
                 if next_td:
                     arrow_tag = next_td.find("img")
                 arrow_raw = arrow_tag["alt"] if arrow_tag and arrow_tag.has_attr("alt") else None
-                arrow_map = {
-                    "UP": "tkup",
-                    "DOWN": "tkdown",
-                    "NO.CHNG": "tkupdown",
-                    "UNCHANGED": "tkupdown"
-                }
+                if not arrow_raw:
+                    img = td.find("img")
+                    if img and img.has_attr("alt"):
+                        arrow_raw = img.get("alt")
+                arrow_map = {"UP": "tkup", "DOWN": "tkdown", "NO.CHNG": "tkupdown", "UNCHANGED": "tkupdown"}
                 arrow = arrow_map.get(str(arrow_raw).upper(), "tkupdown") if arrow_raw else "tkupdown"
-                if symbol:
-                    stocks.append({
-                        "inst": symbol,
-                        "price": price,
-                        "change": change,
-                        "percent": percent.replace('%', '') if percent is not None else percent,
-                        "arrow": arrow,
-                    })
+                stocks.append({
+                    "inst": symbol,
+                    "ltp": price,
+                    "high": None,
+                    "low": None,
+                    "close": None,
+                    "ycp": None,
+                    "trade": None,
+                    "value": None,
+                    "volume": None,
+                    "change": change,
+                    "percent": percent,
+                    "arrow": arrow,
+                })
             except Exception:
                 continue
+        seen = set()
+        result = []
+        for s in stocks:
+            key = s.get('inst')
+            if key and key not in seen:
+                seen.add(key)
+                result.append(s)
+        return result
     except Exception:
-        pass
-    return stocks
+        return []

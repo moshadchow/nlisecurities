@@ -257,6 +257,22 @@ def save_market_idx_to_db(market,json_data):
          # Connect to MySQL
         conn = get_connection("nlsdb")
         cursor = conn.cursor()
+        # Validate input - only save if there is actual index data
+        if not json_data or not isinstance(json_data, list):
+            print("[save_market_idx_to_db] Invalid or empty data, skipping DB update")
+            if cursor:
+                cursor.close()
+            if conn:
+                conn.close()
+            return
+        index_items = [item for item in json_data if isinstance(item, dict) and "index" in item]
+        if not index_items:
+            print("[save_market_idx_to_db] No index entries found, skipping DB update to preserve existing data")
+            if cursor:
+                cursor.close()
+            if conn:
+                conn.close()
+            return
         # Delete only existing rows for that specific market
         delete_query = "DELETE FROM api_market_index WHERE market = %s"
         cursor.execute(delete_query, (market,))
@@ -269,17 +285,15 @@ def save_market_idx_to_db(market,json_data):
         """
         rows_to_insert = []
 
-        for item in json_data:
-            # Insert only dictionaries that contain an 'index' key
-            if "index" in item:
-                rows_to_insert.append((
-                    market,
-                    item.get("index"),
-                    item.get("value"),
-                    item.get("change"),
-                    item.get("percent") if market=='DSE' else item.get("percentage_change"),
-                    item.get("arrow")
-                ))
+        for item in index_items:
+            rows_to_insert.append((
+                market,
+                item.get("index"),
+                item.get("value"),
+                item.get("change"),
+                item.get("percent") if market=='DSE' else item.get("percentage_change"),
+                item.get("arrow")
+            ))
 
         if rows_to_insert:
             cursor.executemany(insert_query, rows_to_insert)
@@ -287,16 +301,16 @@ def save_market_idx_to_db(market,json_data):
             print(f"{len(rows_to_insert)} market index rows inserted.")
 
         # Extract summary dicts by key presence rather than position
-        totals = next((d for d in json_data if "total_trade" in d), {})
-        issues = next((d for d in json_data if "issues_advanced" in d), {})
+        totals = next((d for d in json_data if isinstance(d, dict) and "total_trade" in d), {})
+        issues = next((d for d in json_data if isinstance(d, dict) and "issues_advanced" in d), {})
 
-        trade = totals.get("total_trade")
-        volume = totals.get("total_volume")
-        value = totals.get("total_value")
+        trade = totals.get("total_trade") if isinstance(totals, dict) else None
+        volume = totals.get("total_volume") if isinstance(totals, dict) else None
+        value = totals.get("total_value") if isinstance(totals, dict) else None
 
-        advance = issues.get("issues_advanced")
-        decline = issues.get("issues_declined")
-        unchange = issues.get("issues_unchanged")
+        advance = issues.get("issues_advanced") if isinstance(issues, dict) else None
+        decline = issues.get("issues_declined") if isinstance(issues, dict) else None
+        unchange = issues.get("issues_unchanged") if isinstance(issues, dict) else None
 
         # Delete only existing rows for that specific market
         delete_query = "DELETE FROM api_market_info WHERE market = %s"

@@ -20,15 +20,29 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 import time
 import asyncio
+import urllib3
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 session = requests.Session()
+session.headers.update({
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+})
 
 
 def get_soup(BASE_URL: str) -> BeautifulSoup:
-    response = requests.get(BASE_URL, timeout=15)
-    if response.status_code != 200:
-        raise Exception(f"Failed to fetch URL: {BASE_URL} (status {response.status_code})")
-    return BeautifulSoup(response.text, "html.parser")
+    try:
+        response = requests.get(BASE_URL, timeout=15, verify=False)
+        if response.status_code == 200:
+            return BeautifulSoup(response.text, "html.parser")
+    except Exception:
+        pass
+    try:
+        response = requests.get(BASE_URL, timeout=15, verify=True)
+        if response.status_code == 200:
+            return BeautifulSoup(response.text, "html.parser")
+    except Exception:
+        pass
+    raise Exception(f"Failed to fetch URL: {BASE_URL}")
 
 
 def get_soup_selenium(BASE_URL: str) -> BeautifulSoup:
@@ -137,9 +151,25 @@ def _get_cse_news_sync():
 
 
 def _get_ticker_data_cse_sync():
-    BASE_URL = "https://www.cse.com.bd/ticker2.php"
-    soup = get_soup(BASE_URL)
-    return parse_ticker_data_cse(soup)
+    BASE_URL = "https://www.cse.com.bd/"
+    soup = None
+    try:
+        resp = requests.get(BASE_URL, verify=False, timeout=30, headers=session.headers)
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "html.parser")
+    except Exception:
+        pass
+    if soup is None:
+        try:
+            soup = get_soup_selenium(BASE_URL)
+        except Exception:
+            pass
+    if soup is None:
+        return []
+    try:
+        return parse_ticker_data_cse(soup)
+    except Exception:
+        return []
 
 
 # ======================== ASYNC PUBLIC API ======================== #

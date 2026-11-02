@@ -84,7 +84,11 @@ async def periodic_runner():
             try:
                 cse_index_data = get_index_data_cse()
                 if cse_index_data:
-                    save_market_idx_to_db("CSE", cse_index_data)
+                    has_cse_index = any(isinstance(item, dict) and 'index' in item for item in cse_index_data)
+                    if has_cse_index:
+                        save_market_idx_to_db("CSE", cse_index_data)
+                    else:
+                        print("CSE index: no valid index entries, skipping DB update")
             except Exception as e:
                 print("CSE index error:", e)
 
@@ -288,8 +292,12 @@ def cse_index():
     try:
         data = get_index_data_cse()
         if data:
-            save_market_idx_to_db("CSE",data)
-            print(f"Inserted {len(data)} records into database.")
+            has_cse_index = any(isinstance(item, dict) and 'index' in item for item in data)
+            if has_cse_index:
+                save_market_idx_to_db("CSE", data)
+                print(f"Inserted {sum(1 for item in data if isinstance(item, dict) and 'index' in item)} records into database.")
+            else:
+                print("CSE index: no valid index entries, skipping DB update")
         return JSONResponse(content=data)
     except Exception as e:
             return JSONResponse(
@@ -344,10 +352,13 @@ def ticker():
     try:
         data = get_ticker_data_cse()
         if data:
-            save_ticker_to_db("CSE",data)
+            save_ticker_to_db("CSE", data)
             print(f"Inserted {len(data)} records into database.")
+        else:
+            print("CSE ticker: no data retrieved")
         return JSONResponse(content=data)
     except Exception as e:
+        print(f"CSE ticker error: {e}")
         return JSONResponse(content={"error": "Internal server error"}, status_code=500)
 
 @app.get("/ticker_price/{market}")
