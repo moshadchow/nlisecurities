@@ -666,7 +666,7 @@ def parse_minute_index_cse(post_url,csrf_token,session):
 
     idx_title = {}
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept": "application/json, text/javascript, */*; q=0.01",
         "Accept-Language": "en-US,en;q=0.9",
         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -677,23 +677,40 @@ def parse_minute_index_cse(post_url,csrf_token,session):
     for idx_name in ["CSE50", "CSE30", "CSCX", "CASPI", "CSI"]:
         try:
             data = {"selected_index": idx_name, "csrf_cse_token": csrf_token}
-            resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT)
+            resp = None
+            last_err = None
+            for verify_mode in (False, True):
+                try:
+                    resp = session.post(post_url, headers=headers, data=data, timeout=_CSE_POST_TIMEOUT, verify=verify_mode)
+                    break
+                except Exception as e:
+                    last_err = e
+                    print(f"[parse_minute_index_cse] POST failed for {idx_name} with verify={verify_mode}: {e}")
+                    continue
+            if resp is None:
+                print(f"[parse_minute_index_cse] All POST attempts failed for {idx_name}: {last_err}")
+                continue
             try:
                 data_json = resp.json()
             except Exception:
+                print(f"[parse_minute_index_cse] Non-JSON response for {idx_name}: {resp.headers.get('Content-Type')}, body: {resp.text[:100]}")
                 continue
-            if isinstance(data_json, list):
-                idx_data = []
-                for item in data_json:
-                    if not isinstance(item, dict):
-                        continue
-                    time_val = item.get('idx_time') or item.get('time') or item.get('idxTime')
-                    idx_val = item.get('idx_capital_value') or item.get('index') or item.get('idxValue') or item.get('value')
-                    if time_val is not None and idx_val is not None:
-                        idx_data.append({'time': str(time_val), 'index': str(idx_val)})
-                if idx_data:
-                    idx_title[idx_name] = idx_data
-        except Exception:
+            if not isinstance(data_json, list):
+                print(f"[parse_minute_index_cse] Unexpected response type for {idx_name}: {type(data_json).__name__}")
+                continue
+            idx_data = []
+            for item in data_json:
+                if not isinstance(item, dict):
+                    continue
+                time_val = item.get('idx_time') or item.get('time') or item.get('idxTime')
+                idx_val = item.get('idx_capital_value') or item.get('index') or item.get('idxValue') or item.get('value')
+                if time_val is not None and idx_val is not None:
+                    idx_data.append({'time': str(time_val), 'index': str(idx_val)})
+            if idx_data:
+                idx_title[idx_name] = idx_data
+                print(f"[parse_minute_index_cse] Parsed {len(idx_data)} minute points for {idx_name}")
+        except Exception as e:
+            print(f"[parse_minute_index_cse] Exception for {idx_name}: {e}")
             continue
 
     return idx_title
@@ -770,14 +787,11 @@ def parse_ticker_data_cse(soup):
         items = soup.find_all("td", class_="priceticker")
         if not items:
             items = soup.find_all("td", class_=lambda x: x and isinstance(x, str) and "price" in x.lower())
-            if not items and hasattr(x := None, '__iter__'):  # dummy
-                pass
         # Try to find any td with price patterns
         if not items:
             for td in soup.find_all("td"):
                 txt = td.get_text()
                 if re.search(r'\d+\.\d{2}', txt) and any(c.isupper() for c in txt):
-                    # likely a ticker row
                     items.append(td)
         if not items:
             ticker_div = soup.find(class_="ticker_value") or soup.find(id="ticker_value")
@@ -788,6 +802,14 @@ def parse_ticker_data_cse(soup):
                         txt = td.get_text()
                         if re.search(r'\d+\.\d{2}', txt):
                             items.append(td)
+        # Also check direct children structure like fixture
+        if not items:
+            # look for tables containing priceticker
+            for table in soup.find_all('table'):
+                tds = table.find_all('td', class_='priceticker')
+                if tds:
+                    items = tds
+                    break
         for td in items:
             try:
                 symbol_tag = td.find("a", class_="ticker-link") or td.find("a")
@@ -837,16 +859,11 @@ def parse_ticker_data_cse(soup):
                         arrow_raw = img.get("alt")
                 arrow_map = {"UP": "tkup", "DOWN": "tkdown", "NO.CHNG": "tkupdown", "UNCHANGED": "tkupdown"}
                 arrow = arrow_map.get(str(arrow_raw).upper(), "tkupdown") if arrow_raw else "tkupdown"
+                percent = percent.replace('%','').strip() if percent and isinstance(percent, str) else percent
                 stocks.append({
                     "inst": symbol,
+                    "price": price,
                     "ltp": price,
-                    "high": None,
-                    "low": None,
-                    "close": None,
-                    "ycp": None,
-                    "trade": None,
-                    "value": None,
-                    "volume": None,
                     "change": change,
                     "percent": percent,
                     "arrow": arrow,

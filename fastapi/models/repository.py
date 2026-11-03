@@ -215,6 +215,9 @@ def save_minute_idx_to_db(market,json_data):
     conn = None
     cursor = None
     try:
+        if not json_data or not isinstance(json_data, dict):
+            print("[save_minute_idx_to_db] Invalid or empty data, skipping DB update")
+            return
         # Connect to MySQL
         conn = get_connection("nlsdb")
         cursor = conn.cursor()
@@ -231,26 +234,40 @@ def save_minute_idx_to_db(market,json_data):
         rows_to_insert = []
         # Insert all rows
         for name, items in json_data.items():
+            if not isinstance(items, list):
+                print(f"[save_minute_idx_to_db] Skipping {name}: items is not a list")
+                continue
             for item in items:
+                if not isinstance(item, dict):
+                    continue
                 raw_index = item.get("index", "")
-                match = re.match(r'^\d+(\.\d+)?', raw_index.strip())
+                match = re.match(r'^\d+(\.\d+)?', str(raw_index).strip())
                 clean_index = match.group(0) if match else None
+                time_val = item.get("time")
+                if clean_index is None or time_val is None:
+                    continue
                 rows_to_insert.append((
                     market,
                     name,
-                    item.get("time"),
+                    time_val,
                     clean_index
                 ))
-        cursor.executemany(insert_query,rows_to_insert)
-        conn.commit()
-
-        print(f"{cursor.rowcount} records inserted successfully.")
+        if rows_to_insert:
+            cursor.executemany(insert_query,rows_to_insert)
+            conn.commit()
+            print(f"{cursor.rowcount} minute index records inserted for market: {market}")
+        else:
+            print(f"[save_minute_idx_to_db] No valid rows to insert for market: {market}")
 
     except Exception as err:
         print("Error:", err)
+        if conn:
+            conn.rollback()
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 def save_market_idx_to_db(market,json_data):
     try:

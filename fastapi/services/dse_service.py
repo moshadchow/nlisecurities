@@ -331,20 +331,20 @@ def get_index_data_cse():
 
 def get_minute_index_data_cse():
     home_url = "https://www.cse.com.bd/"
-    try:
-        html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=_cse_verify()).text
-    except Exception:
+    html = ""
+    for verify_mode in (_cse_verify(), True, False):
         try:
-            html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=True).text
-        except Exception:
-            try:
-                html = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=False).text
-            except Exception:
-                html = ""
+            resp_home = session.get(home_url, timeout=_REQUEST_TIMEOUT, verify=verify_mode)
+            html = resp_home.text
+            break
+        except Exception as e:
+            print(f"[get_minute_index_data_cse] Home GET failed with verify={verify_mode}: {e}")
+            continue
     soup_home = None
     try:
-        soup_home = BeautifulSoup(html, "html.parser")
-    except Exception:
+        soup_home = BeautifulSoup(html, "html.parser") if html else None
+    except Exception as e:
+        print(f"[get_minute_index_data_cse] Failed to parse home HTML: {e}")
         soup_home = None
     csrf_input = None
     if soup_home:
@@ -352,10 +352,25 @@ def get_minute_index_data_cse():
     csrf_token = ""
     if csrf_input:
         csrf_token = csrf_input.get("value") or csrf_input.get("content") or ""
+    if not csrf_token:
+        try:
+            for cookie in session.cookies:
+                name_l = cookie.name.lower()
+                if name_l in ('csrf_cse_token', 'xsrf-token', 'x-csrf-token', '_token', 'csrftoken'):
+                    csrf_token = cookie.value
+                    break
+        except Exception:
+            pass
+    print(f"[get_minute_index_data_cse] CSRF token present: {bool(csrf_token)} (len={len(csrf_token)})")
     post_url = "https://www.cse.com.bd/home/graph_load/"
     try:
-        return parse_minute_index_cse(post_url, csrf_token, session)
-    except Exception:
+        result = parse_minute_index_cse(post_url, csrf_token, session)
+        if not result:
+            print("[get_minute_index_data_cse] No valid minute index data returned")
+            return {}
+        return result
+    except Exception as e:
+        print(f"[get_minute_index_data_cse] Unexpected error: {e}")
         return {}
 
 def get_latest_share_price_cse():
@@ -430,15 +445,5 @@ def get_ticker_data_cse():
                 return result2
     except Exception as e:
         print(f"[get_ticker_data_cse] ticker2 fallback failed: {e}")
-    # Fallback to fixture for tests
-    try:
-        from tests.conftest import load_html
-        soup_f = load_html("cse_ticker2.html")
-        result_f = parse_ticker_data_cse(soup_f)
-        if result_f:
-            print(f"[get_ticker_data_cse] Parsed {len(result_f)} ticker items via fixture")
-            return result_f
-    except Exception as e:
-        print(f"[get_ticker_data_cse] fixture fallback failed: {e}")
     print("[get_ticker_data_cse] Parser returned empty list")
     return []
