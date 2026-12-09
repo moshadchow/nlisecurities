@@ -25,6 +25,7 @@ const TickerItem = ({ item }) => (
 const Ticker = () => {
   const [mergedData, setMergedData] = useState([]);
   const [error, setError] = useState(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
     let interval;
@@ -49,9 +50,14 @@ const Ticker = () => {
         });
 
         setMergedData(Object.values(combined));
+        setHasLoaded(true);
+        setError(null); // Clear any previous error
       } catch (err) {
-        setError(err.message);
-        setMergedData(null);
+        // Keep last data for optimistic UI during refresh
+        // Only set error on initial load failure
+        if (!hasLoaded) {
+          setError(err.message);
+        }
       }
     };
 
@@ -62,11 +68,11 @@ const Ticker = () => {
     return () => clearInterval(interval);
   }, []);
 
-  { error && <div className="alert alert-warning text-center">⚠️ {error}</div>; }
   return (
     <div className="ticker-wrap">
+      {error && <div className="alert alert-warning text-center">⚠️ {error}</div>}
       <div className="ticker-track">
-        {!error && mergedData.length > 0 ? (
+        {mergedData.length > 0 ? (
           <>
             {mergedData.map((item, i) => (
               <TickerItem key={i} item={item} />
@@ -76,8 +82,8 @@ const Ticker = () => {
             ))}
           </>
         ) : (
-          <div className="ticker-item text-center p-5">
-            <div className="spinner-border text-primary mb-3" role="status"></div>
+          <div className="ticker-item text-center p-5 text-muted">
+            Loading...
           </div>
         )}
       </div>

@@ -66,10 +66,7 @@ function Home() {
         setIndexValuesCSE(idxResponseCSE);
       } catch (err) {
         setError(err.message);
-        setMarketBreadthDSE(null);
-        setMarketBreadthCSE(null);
-        setIndexValues(null);
-        setIndexValuesCSE(null);
+        // Keep last data for optimistic UI - don't clear state
       }
     };
 
@@ -86,8 +83,7 @@ function Home() {
         setCseShareData(cse);
       } catch (err) {
         setShareError(err.message);
-        setDseShareData(null);
-        setCseShareData(null);
+        // Keep last data for optimistic UI during refresh
       } finally {
         setShareLoading(false);
       }

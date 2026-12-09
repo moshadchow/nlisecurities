@@ -4,10 +4,7 @@ const MarketBreadth = ({ title, data }) => {
       <div className="hero-market-group">
         <div className="hero-market-group-title">{title}</div>
         <div className="text-center p-4">
-          <div
-            className="spinner-border text-primary mb-3"
-            role="status"
-          ></div>
+          <span className="text-muted">Loading...</span>
         </div>
       </div>
     );
