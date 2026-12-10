@@ -1,4 +1,15 @@
+import { useState, useEffect } from 'react';
+
 const RenderTable = ({ activeTab, sharePrice }) => {
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
   const tableColors = {
     Gainer: { headerBg: "#16a34a", headerText: "#fff", bodyBg: "#f0fdf4" },
     Loser: { headerBg: "#dc2626", headerText: "#fff", bodyBg: "#fef2f2" },
@@ -12,21 +23,27 @@ const RenderTable = ({ activeTab, sharePrice }) => {
   const showChangeColumns = !(activeTab === "Value" || activeTab === "Volume");
   const valueHeader = activeTab === "Value" ? "Value(mn)" : "Volume";
 
+  // Add sticky first column class for mobile
+  const cellClasses = (isFirst) =>
+    isFirst
+      ? "sticky-first-col"
+      : "tabular-nums";
+
   return (
     <div className="table-responsive">
       <table className="table table-bordered">
         <thead style={{ backgroundColor: headerBg, color: headerText }}>
           <tr>
-            <th>Instrument</th>
-            <th>LTP</th>
-            <th>YCP</th>
+            <th className={cellClasses(true)}>Instrument</th>
+            <th className={cellClasses(false)}>LTP</th>
+            <th className={cellClasses(false)}>YCP</th>
             {showChangeColumns ? (
               <>
-                <th>Change</th>
-                <th>Change(%)</th>
+                <th className={cellClasses(false)}>Change</th>
+                <th className={cellClasses(false)}>Change(%)</th>
               </>
             ) : (
-              <th>{valueHeader}</th>
+              <th className={cellClasses(false)}>{valueHeader}</th>
             )}
           </tr>
         </thead>
@@ -35,19 +52,19 @@ const RenderTable = ({ activeTab, sharePrice }) => {
           {sharePrice &&
             sharePrice.slice(0, 10).map((item, index) => (
               <tr key={index}>
-                <td>{item.symbol}</td>
-                <td>{item.ltp}</td>
-                <td>{item.ycp}</td>
+                <td className={cellClasses(true)}>{item.symbol}</td>
+                <td className={cellClasses(false)}>{item.ltp}</td>
+                <td className={cellClasses(false)}>{item.ycp}</td>
 
                 {showChangeColumns ? (
                   <>
-                    <td>{item.change_val}</td>
-                    <td>{item.change_per}</td>
+                    <td className={cellClasses(false)}>{item.change_val}</td>
+                    <td className={cellClasses(false)}>{item.change_per}%</td>
                   </>
                 ) : activeTab === "Value" ? (
-                  <td>{item.value_mn}</td>
+                  <td className={cellClasses(false)}>{item.value_mn}</td>
                 ) : (
-                  <td>{item.volume}</td>
+                  <td className={cellClasses(false)}>{item.volume}</td>
                 )}
               </tr>
             ))}

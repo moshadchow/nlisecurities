@@ -43,7 +43,7 @@ const IndexTable = ({ title, indices, indexData }) => {
         <table className="table table-bordered">
           <thead>
             <tr>
-              <th>Index</th>
+              <th className="sticky-first-col">Index</th>
               <th>Index Value</th>
               <th>Index Change</th>
               <th>Change (%)</th>
@@ -53,12 +53,12 @@ const IndexTable = ({ title, indices, indexData }) => {
             {rows.length > 0 ? (
               rows.map((item, i) => (
                 <tr key={item.index || i}>
-                  <td>{item.index}</td>
-                  <td>{item.value ?? "-"}</td>
-                  <td className={getChangeClass(item.arrow)}>
+                  <td className="sticky-first-col">{item.index}</td>
+                  <td className="tabular-nums">{item.value ?? "-"}</td>
+                  <td className={`${getChangeClass(item.arrow)} tabular-nums`}>
                     {formatChange(item)}
                   </td>
-                  <td className={getChangeClass(item.arrow)}>
+                  <td className={`${getChangeClass(item.arrow)} tabular-nums`}>
                     {formatPercent(item)}
                   </td>
                 </tr>

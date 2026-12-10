@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { fetchTickerPrice } from "../services/chartService";
 
 const TickerItem = ({ item }) => (
@@ -26,6 +26,8 @@ const Ticker = () => {
   const [mergedData, setMergedData] = useState([]);
   const [error, setError] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const tickerTrackRef = useRef(null);
 
   useEffect(() => {
     let interval;
@@ -66,12 +68,45 @@ const Ticker = () => {
     interval = setInterval(loadData, 10000);
 
     return () => clearInterval(interval);
+  }, [hasLoaded]);
+
+  // Effect to pause animation on reduced motion preference
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mediaQuery.matches) {
+      setIsPaused(true);
+    }
+    const handlePreferenceChange = (e) => {
+      setIsPaused(e.matches);
+    };
+    mediaQuery.addEventListener("change", handlePreferenceChange);
+    return () => mediaQuery.removeEventListener("change", handlePreferenceChange);
   }, []);
 
+  const handleMouseEnter = () => setIsPaused(true);
+  const handleMouseLeave = () => setIsPaused(false);
+  const handleTouchStart = () => setIsPaused(true);
+  const handleTouchEnd = () => setIsPaused(false);
+  const handleFocus = () => setIsPaused(true);
+  const handleBlur = () => setIsPaused(false);
+
   return (
-    <div className="ticker-wrap">
+    <div
+      className="ticker-wrap"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+    >
       {error && <div className="alert alert-warning text-center">⚠️ {error}</div>}
-      <div className="ticker-track">
+      <div
+        className={`ticker-track ${isPaused ? "paused" : ""}`}
+        ref={tickerTrackRef}
+        tabIndex={0}
+        aria-label="Market ticker - press space to pause/resume"
+      >
         {mergedData.length > 0 ? (
           <>
             {mergedData.map((item, i) => (

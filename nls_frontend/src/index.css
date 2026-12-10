@@ -34,12 +34,19 @@
   --font-heading: 'Merriweather', serif;
   --font-body: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
 
-  --fs-h1: 2.25rem;
-  --fs-h2: 1.75rem;
-  --fs-h3: 1.375rem;
-  --fs-body: 1rem;
+  /* Responsive typography with fluid scaling */
+  --fs-h1: clamp(1.35rem, 5vw, 2.25rem);
+  --fs-h2: clamp(1.25rem, 4vw, 1.75rem);
+  --fs-h3: clamp(1.1rem, 3.5vw, 1.375rem);
+  --fs-body: clamp(0.9375rem, 2.5vw, 1rem);
   --fs-sm: 0.875rem;
   --fs-xs: 0.75rem;
+
+  /* Mobile-specific tokens */
+  --fs-ticker-mobile: 0.875rem;
+  --z-ticker: 1000;
+  --z-dropdown: 1010;
+  --z-modal: 1050;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -112,10 +119,11 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   font-weight: 700;
   color: var(--color-text);
+  line-height: 1.2;
 }
-h1 { font-size: var(--fs-h1); line-height: 1.2; }
-h2 { font-size: var(--fs-h2); line-height: 1.25; }
-h3 { font-size: var(--fs-h3); line-height: 1.3; }
+h1 { font-size: var(--fs-h1); }
+h2 { font-size: var(--fs-h2); }
+h3 { font-size: var(--fs-h3); }
 
 .container {
   width: 100%;
@@ -163,6 +171,16 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
   text-align: left;
   font-size: var(--fs-sm);
   color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Financial values with tabular nums for readability */
+.table .text-up,
+.table .text-down,
+.table .change-cell,
+.table .pct-cell,
+.ticker-item strong {
+  font-variant-numeric: tabular-nums;
 }
 .table thead th {
   background: var(--color-table-header);
@@ -392,6 +410,41 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
 .header-nav .navbar-nav .site-nav-link.active {
   color: var(--color-secondary) !important;
 }
+
+/* ===== Navbar Toggler Button ===== */
+.header-nav .navbar-toggler {
+  border: none;
+  padding: 0.5rem;
+  background: transparent;
+  color: var(--color-text);
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-nav .navbar-toggler:focus {
+  outline: 3px solid var(--color-secondary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.header-nav .navbar-toggler:hover {
+  color: var(--color-secondary);
+}
+
+/* Custom toggler icon for dark navbar background - clearly visible */
+.header-nav .navbar-toggler-icon {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-miterlimit='10' d='M4 7h22M4 15h22M4 23h22'/%3E%3C/svg%3E");
+  background-size: 1.5rem;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
 /* Dropdown toggle arrow */
 .header-nav .navbar-nav .dropdown-toggle::after {
   border-top-color: var(--color-text) !important;
@@ -438,18 +491,69 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
 /* ===== Hero ===== */
 .hero-slider-wrap {
   width: 100%;
-  max-width: 100vw;
   margin: 0 auto;
   overflow: hidden;
   padding: 0;
 }
-.hero-slider-wrap .slick-slide img {
+.hero-slide,
+.hero-slide-link {
+  display: block;
+  position: relative;
+}
+.hero-slider-wrap .hero-slide-image {
   width: 100%;
-  height: auto;
-  object-fit: contain;
+  height: 400px;
+  object-fit: cover;
+  object-position: center center;
   max-height: 420px;
   display: block;
   margin: 0 auto;
+}
+
+/* Gradient overlay for slider text readability - reduced opacity for better contrast */
+.hero-slider-wrap .slick-slide::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to bottom, rgba(11, 17, 32, 0.3), rgba(11, 27, 46, 0.4));
+  pointer-events: none;
+  z-index: 1;
+}
+.hero-slider-wrap .slick-slide > * {
+  position: relative;
+  z-index: 0;
+}
+
+/* Responsive hero slider height for mobile devices */
+@media (max-width: 1200px) {
+  .hero-slider-wrap .hero-slide-image {
+    height: 350px;
+    max-height: 350px;
+  }
+}
+
+@media (max-width: 992px) {
+  .hero-slider-wrap .hero-slide-image {
+    height: 300px;
+    max-height: 300px;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-slider-wrap .hero-slide-image {
+    height: 280px;
+    max-height: none;
+  }
+}
+
+@media (max-width: 576px) {
+  .hero-slider-wrap .hero-slide-image {
+    height: 220px;
+    max-height: none;
+  }
 }
 
 /* ===== Ticker ===== */
@@ -458,12 +562,19 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
   color: var(--color-text);
   overflow: hidden;
   width: 100%;
+  touch-action: pan-y;
 }
 .ticker-track {
   display: inline-block;
   white-space: nowrap;
   padding: var(--space-2) 0;
   animation: ticker-scroll 600s linear infinite;
+  will-change: transform;
+}
+.ticker-track.paused,
+.ticker-track:hover,
+.ticker-track:focus {
+  animation-play-state: paused;
 }
 @keyframes ticker-scroll {
   0% { transform: translateX(0); }
@@ -473,6 +584,7 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
   display: inline-block;
   margin-right: 2rem;
   font-size: var(--fs-sm);
+  font-weight: 500;
 }
 
 /* ===== Market Status ===== */
@@ -558,6 +670,21 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
 .hero-index-table-wrap .table td:first-child {
   font-weight: 600;
   font-family: var(--font-body);
+}
+
+/* Sticky first column for mobile tables */
+.sticky-first-col {
+  position: sticky;
+  left: 0;
+  background: var(--color-surface);
+  z-index: 10;
+  border-right: 1px solid var(--color-border);
+  font-weight: 600;
+}
+
+/* Tabular nums for financial values */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 .hero-index-table-wrap .table .change-cell,
 .hero-index-table-wrap .table .pct-cell {
@@ -1137,4 +1264,79 @@ h3 { font-size: var(--fs-h3); line-height: 1.3; }
 .page-wrap {
   min-height: 100vh;
   background: var(--color-bg);
+}
+
+/* ===== Reduced Motion Support ===== */
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+    transform: none !important;
+  }
+
+  .feature-card,
+  .stat-card,
+  .btn {
+    transition: none;
+  }
+
+  .btn {
+    transition: none;
+  }
+}
+
+/* ===== Mobile-Specific Improvements ===== */
+@media (max-width: 768px) {
+  /* Fluid typography for mobile */
+  h1 { font-size: clamp(1.35rem, 5vw, 1.75rem); }
+  h2 { font-size: clamp(1.25rem, 4vw, 1.5rem); }
+  h3 { font-size: clamp(1.1rem, 3.5vw, 1.375rem); }
+
+  /* Ticker improvements for mobile */
+  .ticker-item {
+    font-size: var(--fs-ticker-mobile);
+    margin-right: 1.5rem;
+  }
+
+  /* Enhanced table mobile readability */
+  .table th,
+  .table td {
+    padding: 0.625rem 0.75rem;
+    font-size: 0.9375rem;
+    min-height: 44px;
+  }
+
+  /* Stat card responsive sizing */
+  .market-breadth-cards .stat-card {
+    flex: 1 1 45%;
+    min-width: 120px;
+    min-height: 60px;
+  }
+  .market-breadth-cards .stat-card .label {
+    font-size: 0.75rem;
+  }
+  .market-breadth-cards .stat-card .value {
+    font-size: 1.25rem;
+  }
+
+  /* Hero slider responsive height */
+  .hero-slider-wrap .hero-slide-image {
+    height: clamp(280px, 50vw, 400px);
+    object-fit: cover;
+    min-height: 0;
+  }
+
+  /* Market widgets responsive */
+  .market-widget-row > * {
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+}
+
+@media (max-width: 767.98px) {
+  /* Preserve the entire banner on phones instead of cropping it to a fixed height. */
+  .hero-slider-wrap .hero-slide-image {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    object-fit: contain;
+  }
 }
